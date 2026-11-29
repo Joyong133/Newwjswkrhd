@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.xboxpad.phonecontrol'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.xboxpad.phonecontrol'
+        // 조이스틱 입력을 접근성 서비스가 받을 수 있는 건 Android 14(API 34)부터입니다.
+        minSdk 34
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        release {
+            // 개인 설치용 서명키입니다 (앱 업데이트 시 같은 키로 서명하기 위해 저장소에 포함).
+            storeFile file('release.keystore')
+            storePassword 'xboxpad123'
+            keyAlias 'xboxpad'
+            keyPassword 'xboxpad123'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
