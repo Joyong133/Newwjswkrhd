@@ -90,6 +90,15 @@ public class MainActivity extends Activity {
             }
         }));
 
+        root.addView(body("[Meta Quest / PC 연결로 켜기] 설정에서 접근성 서비스를 못 켜면, 개발자 모드에서 PC의 adb로:\n"
+                + "adb shell settings put secure enabled_accessibility_services "
+                + "com.xboxpad.phonecontrol/com.xboxpad.phonecontrol.ControllerService\n"
+                + "adb shell settings put secure accessibility_enabled 1"));
+        if (android.os.Build.VERSION.SDK_INT < 34) {
+            root.addView(body("⚠ 이 기기는 Android " + android.os.Build.VERSION.SDK_INT
+                    + "입니다. 스틱(커서 이동·스크롤)은 Android 14 이상에서만 동작하고, 버튼 기능만 사용할 수 있습니다."));
+        }
+
         // --- 설정
         root.addView(heading("2. 조절"));
         root.addView(slider("커서 속도", Prefs.KEY_SPEED, 0.3f, 3.0f, 1.0f));

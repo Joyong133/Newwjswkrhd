@@ -15,6 +15,7 @@ import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.hardware.input.InputManager;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -132,7 +133,7 @@ public class ControllerService extends AccessibilityService
         if (info != null) {
             info.flags |= AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
                     | AccessibilityServiceInfo.FLAG_SEND_MOTION_EVENTS;
-            info.setMotionEventSources(InputDevice.SOURCE_JOYSTICK);
+            if (Build.VERSION.SDK_INT >= 34) info.setMotionEventSources(InputDevice.SOURCE_JOYSTICK);
             setServiceInfo(info);
         }
 
@@ -299,9 +300,10 @@ public class ControllerService extends AccessibilityService
         int want = enabled ? InputDevice.SOURCE_JOYSTICK : 0;
         int needFlags = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
                 | AccessibilityServiceInfo.FLAG_SEND_MOTION_EVENTS;
-        if (info.getMotionEventSources() != want || (info.flags & needFlags) != needFlags) {
+        boolean api34 = Build.VERSION.SDK_INT >= 34;
+        if ((api34 && info.getMotionEventSources() != want) || (info.flags & needFlags) != needFlags) {
             info.flags |= needFlags;
-            info.setMotionEventSources(want);
+            if (api34) info.setMotionEventSources(want);
             setServiceInfo(info);
         }
     }
@@ -851,9 +853,10 @@ public class ControllerService extends AccessibilityService
     /** 앱 화면의 "컨트롤러 테스트" 패널용 텍스트. */
     String debugText() {
         return String.format(Locale.US,
-                "조작: %s   컨트롤러: %s%n장치: %s%n마지막 버튼: %s%n"
+                "Android %d (스틱 %s)%n조작: %s   컨트롤러: %s%n장치: %s%n마지막 버튼: %s%n"
                         + "L스틱  %+.2f %+.2f%nR스틱  %+.2f %+.2f%nLT %.2f   RT %.2f%n"
                         + "커서  %d, %d  (화면 %dx%d)",
+                Build.VERSION.SDK_INT, Build.VERSION.SDK_INT >= 34 ? "지원" : "미지원: Android 14 필요",
                 enabled ? "켜짐" : "꺼짐", padConnected ? "연결됨" : "감지 안 됨",
                 deviceName, lastKey, lx, ly, rx, ry, lt, rt,
                 Math.round(cx), Math.round(cy), screenW, screenH);

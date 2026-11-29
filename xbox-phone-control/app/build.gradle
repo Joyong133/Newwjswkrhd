@@ -8,8 +8,8 @@ android {
 
     defaultConfig {
         applicationId 'com.xboxpad.phonecontrol'
-        // 조이스틱 입력을 접근성 서비스가 받을 수 있는 건 Android 14(API 34)부터입니다.
-        minSdk 34
+        // 스틱 입력은 Android 14(API 34)부터 가능하지만, Quest 등에서 설치/버튼 동작은 되도록 낮춰 둠.
+        minSdk 29
         targetSdk 34
         versionCode 1
         versionName '1.0'
