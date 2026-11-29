@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
             + "RT 누르는 동안  —  커서 빠르게\n"
             + "L3 (왼쪽 스틱 클릭)  —  더블 탭\n"
             + "R3 (오른쪽 스틱 클릭)  —  스크린샷\n"
-            + "L3 + R3 동시에  —  컨트롤러 조작 켜기/끄기";
+            + "L3 + R3 1초간 같이 누르기  —  컨트롤러 조작 켜기/끄기";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
@@ -80,6 +80,15 @@ public class MainActivity extends Activity {
         root.addView(button("앱 정보 열기 (제한된 설정 허용)", v ->
                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:" + getPackageName())))));
+
+        root.addView(button("배터리 최적화 끄기 (서비스 꺼짐 방지)", v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (RuntimeException e) {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            }
+        }));
 
         // --- 설정
         root.addView(heading("2. 조절"));

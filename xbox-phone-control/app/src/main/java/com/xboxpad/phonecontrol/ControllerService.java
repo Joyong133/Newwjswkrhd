@@ -4,6 +4,10 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.accessibilityservice.GestureDescription;
 import android.accessibilityservice.GestureDescription.StrokeDescription;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Path;
@@ -79,6 +83,7 @@ public class ControllerService extends AccessibilityService
     private boolean tickRunning;
     private long lastTick;
     private boolean scrollBusy;
+    private long scrollStart, dragStart, cursorAttachedAt;
     private long nextScroll;
 
     // A 버튼 / 드래그
@@ -134,10 +139,52 @@ public class ControllerService extends AccessibilityService
         inputManager = (InputManager) getSystemService(INPUT_SERVICE);
         inputManager.registerInputDeviceListener(this, handler);
 
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_USER_PRESENT);
+        f.addAction(Intent.ACTION_CONFIGURATION_CHANGED);
+        registerReceiver(screenReceiver, f);
+
         buildCursor();
         refreshPad();
         applyState();
+        handler.removeCallbacks(watchdog);
+        handler.postDelayed(watchdog, 1000);
     }
+
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            refreshScreen();
+            applyState();
+        }
+    };
+
+    /** 1초마다 점검: 커서 창/입력 설정이 시스템에 의해 풀렸거나 동작이 멈췄으면 되살린다. */
+    private final Runnable watchdog = new Runnable() {
+        @Override public void run() {
+            try {
+                long now = SystemClock.uptimeMillis();
+                if (scrollBusy && now - scrollStart > 800) scrollBusy = false;
+                if (dragInFlight && now - dragStart > 800) {
+                    dragInFlight = false;
+                    if (dragActive) dragNext();
+                }
+                if (tickRunning && now - lastTick > 500) tickRunning = false;
+                syncMotionSources();
+                if (enabled) {
+                    if (cursorAttached && cursorView != null && !cursorView.isAttachedToWindow()
+                            && now - cursorAttachedAt > 1500) {
+                        try { wm.removeView(cursorView); } catch (RuntimeException ignored) { }
+                        cursorAttached = false;
+                    }
+                    attachCursor();
+                    if (cursorView != null && cursorView.getAlpha() < 0.6f) cursorView.setAlpha(1f);
+                }
+            } finally {
+                handler.postDelayed(this, 1000);
+            }
+        }
+    };
 
     @Override
     public boolean onUnbind(android.content.Intent intent) {
@@ -154,6 +201,7 @@ public class ControllerService extends AccessibilityService
     private void teardown() {
         instance = null;
         handler.removeCallbacksAndMessages(null);
+        try { unregisterReceiver(screenReceiver); } catch (RuntimeException ignored) { }
         detachCursor();
         if (inputManager != null) {
             inputManager.unregisterInputDeviceListener(this);
@@ -217,10 +265,7 @@ public class ControllerService extends AccessibilityService
 
     /** 감지가 늦거나 실패해도, 컨트롤러 입력이 실제로 들어오면 커서를 보여준다. */
     private void onPadSeen() {
-        if (!padConnected) {
-            padConnected = true;
-            applyState();
-        }
+        padConnected = true;
     }
 
     // ------------------------------------------------------------------ 켜기/끄기
@@ -237,17 +282,27 @@ public class ControllerService extends AccessibilityService
         if (!enabled) {
             releaseEverything();
         }
-        // 꺼져 있을 땐 스틱 입력을 가로채지 않아서 게임 등에 그대로 전달된다.
-        AccessibilityServiceInfo info = getServiceInfo();
-        if (info != null) {
-            info.setMotionEventSources(enabled ? InputDevice.SOURCE_JOYSTICK : 0);
-            setServiceInfo(info);
-        }
-        if (enabled && padConnected) {
+        syncMotionSources();
+        // 켜져 있으면 컨트롤러 연결 감지와 상관없이 항상 커서를 보여준다.
+        if (enabled) {
             attachCursor();
             markActivity();
         } else {
             detachCursor();
+        }
+    }
+
+    /** 꺼져 있을 땐 스틱 입력을 가로채지 않아서 게임 등에 그대로 전달된다. */
+    private void syncMotionSources() {
+        AccessibilityServiceInfo info = getServiceInfo();
+        if (info == null) return;
+        int want = enabled ? InputDevice.SOURCE_JOYSTICK : 0;
+        int needFlags = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+                | AccessibilityServiceInfo.FLAG_SEND_MOTION_EVENTS;
+        if (info.getMotionEventSources() != want || (info.flags & needFlags) != needFlags) {
+            info.flags |= needFlags;
+            info.setMotionEventSources(want);
+            setServiceInfo(info);
         }
     }
 
@@ -291,6 +346,7 @@ public class ControllerService extends AccessibilityService
             updateCursorParams();
             wm.addView(cursorView, cursorParams);
             cursorAttached = true;
+            cursorAttachedAt = SystemClock.uptimeMillis();
         } catch (RuntimeException e) {
             cursorAttached = false;
         }
@@ -341,7 +397,7 @@ public class ControllerService extends AccessibilityService
             fadeScheduled = false;
             if (cursorView != null && Prefs.fade(prefs) && !aDown) {
                 faded = true;
-                cursorView.setAlpha(0.35f);
+                cursorView.setAlpha(0.6f);
             }
         }
     };
@@ -403,7 +459,9 @@ public class ControllerService extends AccessibilityService
             if (left) l3 = down; else r3 = down;
             if (down && l3 && r3) {
                 chordUsed = true;
-                toggleEnabled();
+                handler.postDelayed(chordToggle, 1000); // 실수 방지: 1초 동안 함께 누르고 있어야 전환
+            } else if (!down) {
+                handler.removeCallbacks(chordToggle);
             }
             boolean fireSingle = !down && !chordUsed && enabled;
             if (!l3 && !r3) chordUsed = false;
@@ -463,6 +521,12 @@ public class ControllerService extends AccessibilityService
                 return false;
         }
     }
+
+    private final Runnable chordToggle = new Runnable() {
+        @Override public void run() {
+            if (l3 && r3) toggleEnabled();
+        }
+    };
 
     private void adjustVolume(int direction) {
         AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -639,6 +703,7 @@ public class ControllerService extends AccessibilityService
             if (sign > 0) { x1 = r[1]; x2 = r[0]; } else { x1 = r[0]; x2 = r[1]; }
         }
         scrollBusy = true;
+        scrollStart = SystemClock.uptimeMillis();
         Path path = new Path();
         path.moveTo(x1, y1);
         path.lineTo(x2, y2);
@@ -750,6 +815,7 @@ public class ControllerService extends AccessibilityService
         dragX = x;
         dragY = y;
         dragActive = true;
+        dragStart = SystemClock.uptimeMillis();
         dragInFlight = dispatchGesture(
                 new GestureDescription.Builder().addStroke(dragStroke).build(), dragCallback, handler);
         if (!dragInFlight) dragActive = false;
@@ -773,6 +839,7 @@ public class ControllerService extends AccessibilityService
         dragX = cx;
         dragY = cy;
         if (finish) dragActive = false;
+        dragStart = SystemClock.uptimeMillis();
         boolean ok = dispatchGesture(
                 new GestureDescription.Builder().addStroke(next).build(), dragCallback, handler);
         dragInFlight = ok && !finish;

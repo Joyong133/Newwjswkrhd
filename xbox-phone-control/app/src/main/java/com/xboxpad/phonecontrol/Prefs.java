@@ -9,7 +9,7 @@ final class Prefs {
     static final String KEY_SCROLL = "scroll";
     static final String KEY_DEADZONE = "deadzone";
     static final String KEY_SIZE = "size";
-    static final String KEY_FADE = "fade";
+    static final String KEY_FADE = "fade2";
 
     private Prefs() {}
 
@@ -23,5 +23,5 @@ final class Prefs {
         return Math.max(0.05f, Math.min(0.5f, p.getFloat(KEY_DEADZONE, 0.15f)));
     }
     static float size(SharedPreferences p) { return p.getFloat(KEY_SIZE, 1.0f); }
-    static boolean fade(SharedPreferences p) { return p.getBoolean(KEY_FADE, true); }
+    static boolean fade(SharedPreferences p) { return p.getBoolean(KEY_FADE, false); }
 }
